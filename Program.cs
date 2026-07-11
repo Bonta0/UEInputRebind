@@ -1,87 +1,89 @@
-﻿namespace UEInputRebind;
+﻿using System.Text.RegularExpressions;
+
+namespace UEInputRebind;
 
 internal class Program
 {
-    private const string DefaultInputConfigPath = @"F:\Sources\UEModding\G2EA\Output\Exports\Augusta\Config\DefaultInput.ini";
-    private const string InputMappingContextsJsonsDir = @"F:\Sources\UEModding\G2EA\Output\Exports\Augusta\Content\_Augusta\Inputs\InputMappingContexts";
-    private const string InputActionsJsonsDir = @"F:\Sources\UEModding\G2EA\Output\Exports\Augusta\Content\_Augusta\Inputs\InputActions";
+    private const string Usage = """
+        UEInputRebind - rebinds Unreal Engine games' default keybinds to your keyboard layout
 
-    private static readonly Dictionary<string, string> ESDFRebindMap = new()
+        usage:
+          UEInputRebind grounded2 [config]           generate keybind override lines for Grounded 2
+          UEInputRebind palworld [config]            generate a DefaultInput.ini + DT_UIInputAction mod pak for Palworld
+          UEInputRebind pak-scan <file.pak> [regex]  list UE pak (v11) entries matching a regex
+          UEInputRebind pak-extract <file.pak> <entry> [out]  extract a pak entry (Zlib/Oodle)
+
+        The config path defaults to "config.json" in the working directory, then next to
+        the executable. Start by copying config.example.json.
+        """;
+
+    private static int Main(string[] args)
     {
-        { "Q", "W" },
-        { "W", "E" },
-        { "E", "R" },
-        { "R", "Q" },
-
-        { "A", "S" },
-        { "S", "D" },
-        { "D", "F" },
-        { "F", "A" },
-    };
-
-    private static readonly Dictionary<string, string> PersonalRebindMap = new()
-    {
-        { "Comma", "A" },
-        { "A", "T" },
-        { "T", "Y" },
-        { "Y", "Comma" },
-
-        { "G", "J" },
-        { "J", "Multiply" },
-        // Manually remap *some* R binds to the now freed G
-
-        { "LeftAlt", "Q" },
-        { "Q", "<" },
-        // LeftAlt is now free, remap swim down to Q and move voice chat to Exclamation
-    };
-
-    [STAThread]
-    static void Main()
-    {
-        var srcVscToUe = UnrealKeyMap.GetUnrealMap(new("en-US"));
-        var destVscToUe = UnrealKeyMap.GetUnrealMap(new("fr-FR"));
-
-        var defaultInputs = UnrealInputConfig.GetIniConfigInputs(DefaultInputConfigPath);
-        var enhancedInputs = UnrealInputConfig.GetMappingContextsInputs(InputMappingContextsJsonsDir, InputActionsJsonsDir);
-
-        List<string> binds = [];
-        foreach (var input in defaultInputs.Concat(enhancedInputs))
+        Console.OutputEncoding = System.Text.Encoding.UTF8;
+        try
         {
-            if (input.Key == "None" || input.Key.StartsWith("Gamepad_") || input.Key.StartsWith("Mouse") || input.Key.EndsWith("MouseButton"))
+            switch (args.FirstOrDefault())
             {
-                continue;
+                case "grounded2":
+                    Grounded2Rebind.Run(Config.Load(args.ElementAtOrDefault(1)));
+                    return 0;
+                case "palworld":
+                    PalworldRebind.Run(Config.Load(args.ElementAtOrDefault(1)));
+                    return 0;
+                case "pak-scan" when args.Length >= 2:
+                    PakScan(args[1], args.ElementAtOrDefault(2) ?? ".");
+                    return 0;
+                case "pak-extract" when args.Length >= 3:
+                    PakExtract(args[1], args[2], args.ElementAtOrDefault(3));
+                    return 0;
+                default:
+                    Console.WriteLine(Usage);
+                    return 1;
             }
+        }
+        catch (Exception exception)
+        {
+            Console.Error.WriteLine($"error: {exception.Message}");
+            return 2;
+        }
+    }
 
-            var remappedInput = input.Key;
-            if (ESDFRebindMap.TryGetValue(remappedInput, out var esdfKey))
-            {
-                remappedInput = esdfKey;
-            }
+    private static void PakExtract(string pakPath, string entryPath, string? outputPath)
+    {
+        string? oodleDll = null;
+        try
+        {
+            var config = Config.Load(null);
+            oodleDll = config.OodleDll == null ? null : config.ResolvePath(config.OodleDll);
+        }
+        catch (FileNotFoundException)
+        {
+            // no config: rely on finding the dll near the pak
+        }
 
-            var kkonaKey = srcVscToUe.First(x => x.Value == remappedInput);
-            var localizedKey = destVscToUe.First(x => x.Key == kkonaKey.Key);
+        var data = PakArchive.ExtractEntry(pakPath, entryPath, oodleDll);
+        outputPath ??= Path.Combine("Out", "Extracted", entryPath.Replace('/', Path.DirectorySeparatorChar));
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(outputPath))!);
+        File.WriteAllBytes(outputPath, data);
+        Console.WriteLine($"[extract] {data.Length} bytes written to {outputPath}");
+    }
 
-            var remappedKey = localizedKey.Value;
-            if (PersonalRebindMap.TryGetValue(remappedKey, out var personalKey))
+    private static void PakScan(string pakPath, string pattern)
+    {
+        var regex = new Regex(pattern, RegexOptions.IgnoreCase);
+        var total = 0;
+        List<string> matches = [];
+        foreach (var path in PakArchive.ListPaths(pakPath))
+        {
+            total++;
+            if (regex.IsMatch(path))
             {
-                remappedKey = personalKey;
-            }
-
-            if (input.IsAxis)
-            {
-                var commonParameters = $@"AxisName=""{input.Name}"",Scale={(input.Modifiers.Negate ? "-" : "")}1.000000,";
-                binds.Add(@$"{(input.IsEnhanced ? "RemovedEnhancedInputAxisKeyBinds" : "RemovedAxisKeyBinds")}=({commonParameters}Key={input.Key})");
-                binds.Add(@$"{(input.IsEnhanced ? "AddedEnhancedInputAxisKeyBinds" : "AddedAxisKeyBinds")}=({commonParameters}Key={remappedKey})");
-            }
-            else
-            {
-                var commonParameters = $@"ActionName=""{input.Name}"",bShift={(input.Modifiers.Shift ? "True" : "False")},bCtrl={(input.Modifiers.Ctrl ? "True" : "False")},bAlt={(input.Modifiers.Alt ? "True" : "False")},bCmd={(input.Modifiers.Cmd ? "True" : "False")},";
-                binds.Add(@$"{(input.IsEnhanced ? "RemovedEnhancedInputActionKeyBinds" : "RemovedActionKeyBinds")}=({commonParameters}Key={input.Key})");
-                binds.Add(@$"{(input.IsEnhanced ? "AddedEnhancedInputActionKeyBinds" : "AddedActionKeyBinds")}=({commonParameters}Key={remappedKey})");
+                matches.Add(path);
             }
         }
 
-        Console.WriteLine(string.Join("\n", binds.Distinct()));
-        Clipboard.SetText(string.Join("\n", binds.Distinct()));
+        matches.Sort();
+        Console.WriteLine(string.Join("\n", matches));
+        Console.WriteLine($"[scan] {matches.Count} of {total} entries match \"{pattern}\"");
     }
 }

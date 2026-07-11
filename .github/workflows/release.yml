@@ -1,0 +1,29 @@
+name: release
+
+# Push a version tag (e.g. `git tag v1.0.0 && git push --tags`) to build the
+# single-file release and publish it as a downloadable GitHub Release.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+
+      - name: Pack
+        run: pwsh ./pack.ps1 -Version "${{ github.ref_name }}"
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "${{ github.ref_name }}" "Out/release/UEInputRebind-win-x64.zip" --title "${{ github.ref_name }}" --generate-notes

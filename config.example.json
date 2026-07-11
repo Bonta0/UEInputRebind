@@ -1,0 +1,45 @@
+{
+    // Keyboard layouts: default binds are translated from the source layout to the
+    // target layout by matching physical key positions (scancodes).
+    // TargetCulture defaults to your current keyboard layout when omitted.
+    "SourceCulture": "en-US",
+    "TargetCulture": "fr-FR",
+
+    // Generated files go to <OutputDir>/<Game>/ (relative paths are resolved
+    // against this file's directory, environment variables are expanded).
+    "OutputDir": "Out",
+
+    // Path to the Oodle decompression dll, required to read Oodle-compressed pak
+    // entries. It ships with Unreal Engine (Engine/Binaries/ThirdParty/Oodle/Win64);
+    // point this at your copy, or drop oo2core_*_win64.dll next to this tool's exe.
+    "OodleDll": "C:/Program Files/Epic Games/UE_5.4/Engine/Binaries/ThirdParty/Oodle/Win64/oo2core_9_win64.dll",
+
+    "Grounded2": {
+        // DefaultInput.ini extracted from the game pak (e.g. with FModel)
+        "DefaultInputIni": "C:/Extracted/Augusta/Config/DefaultInput.ini",
+        // Optional: FModel JSON exports of the Enhanced Input assets
+        "InputMappingContextsDir": "C:/Extracted/Augusta/Content/_Augusta/Inputs/InputMappingContexts",
+        "InputActionsDir": "C:/Extracted/Augusta/Content/_Augusta/Inputs/InputActions",
+        // Optional physical rebinds applied before the layout translation, in
+        // source-layout key names. This example rotates WASD onto ESDF.
+        "PreTranslationRebinds": {
+            "Q": "W", "W": "E", "E": "R", "R": "Q",
+            "A": "S", "S": "D", "D": "F", "F": "A"
+        },
+        // Optional rebinds applied after the layout translation, in target-layout key names
+        "PostTranslationRebinds": {}
+    },
+
+    "Palworld": {
+        // DefaultInput.ini and DT_UIInputAction are read straight from this pak
+        "GamePak": "C:/Program Files (x86)/Steam/steamapps/common/Palworld/Pal/Content/Paks/Pal-Windows.pak",
+        // Name of the generated mod pak (keep the _P suffix for mount priority)
+        "ModPakName": "InputRebind_P.pak",
+        // Optional: .usmap reflection dump; when set, UI keybind changes are reported
+        // per action instead of per key. For Palworld, RE-UE4SS (Okaetsu's build) dumps
+        // one: https://github.com/Okaetsu/RE-UE4SS/releases/tag/experimental-palworld
+        // "Usmap": "C:/Dumps/Palworld.usmap",
+        "PreTranslationRebinds": {},
+        "PostTranslationRebinds": {}
+    }
+}

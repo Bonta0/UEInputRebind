@@ -3,6 +3,9 @@
 ##
 ## Get latest from https://github.com/github/gitignore/blob/main/VisualStudio.gitignore
 
+# Local configuration with personal paths (start from config.example.json)
+config.json
+
 # User-specific files
 *.rsuser
 *.suo
